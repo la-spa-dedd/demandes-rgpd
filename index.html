@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Demandes d'exercice de droit – La SPA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Parkinsans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#f6f4f1;font-family:Aptos,"Segoe UI",Arial,sans-serif;color:#000}
+a{color:#203c5d}
+.h{font-family:Parkinsans,Arial,sans-serif}
+[hidden]{display:none !important}
+.wrap{max-width:1360px;margin:0 auto;padding:24px;box-sizing:border-box}
+.pill{font:500 14px Parkinsans,Arial,sans-serif;min-height:40px;padding:0 16px;border-radius:20px;border:1.5px solid #b9c1cc;background:#fff;color:#203c5d;cursor:pointer;text-align:left}
+.pill.on{background:#203c5d;border-color:#203c5d;color:#fff}
+.pill.st0{background:#f1e6fa;color:#5c2387;border-color:#dcc6ee}.pill.st0.on{background:#7030a0;border-color:#7030a0;color:#fff}
+.pill.st1{background:#e3ecf6;color:#203c5d;border-color:#c5d4e6}.pill.st1.on{background:#203c5d;border-color:#203c5d;color:#fff}
+.pill.st2{background:#fff3cc;color:#6b4e00;border-color:#f0dc99}.pill.st2.on{background:#8a6100;border-color:#8a6100;color:#fff}
+.pill.st3{background:#e3f4e8;color:#1b6b35;border-color:#bfe3c9}.pill.st3.on{background:#1b7a3c;border-color:#1b7a3c;color:#fff}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.btn-main{font:500 16px Parkinsans,Arial,sans-serif;min-height:48px;padding:0 28px;border-radius:24px;border:0;background:#d32f62;color:#fff;cursor:pointer}
+.btn-main:disabled{opacity:.6;cursor:wait}
+.btn-danger{font:500 14px Parkinsans,Arial,sans-serif;min-height:40px;padding:0 20px;border-radius:20px;border:1.5px solid #c0261d;background:#fff;color:#c0261d;cursor:pointer}
+.lnk{border:0;background:none;cursor:pointer;font:500 12px Parkinsans,Arial,sans-serif;min-height:32px}
+.inp{font:15px Aptos,"Segoe UI",Arial,sans-serif;height:40px;padding:0 12px;border:1.5px solid #b9c1cc;border-radius:8px;background:#fff;color:#000;box-sizing:border-box;width:100%}
+textarea.inp{height:72px;padding:10px 12px;resize:vertical}
+.lab{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#3d4a5a;font-weight:600}
+.cb{display:flex;align-items:center;gap:10px;font-size:14px;min-height:36px;cursor:pointer}.cb input{width:18px;height:18px;flex:none}
+.tab{font:700 16px Parkinsans,Arial,sans-serif;padding:14px 20px;border:0;background:none;color:#203c5d;cursor:pointer;border-bottom:4px solid transparent}.tab.on{border-bottom-color:#ff721e}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;background:#fff;border-radius:10px;font-size:13px}
+.t th{text-align:left;font:600 12px Parkinsans,Arial,sans-serif;color:#fff;background:#203c5d;padding:10px 8px}
+.t td{padding:10px 8px;border-bottom:1px solid #e6e2dc;color:#000;vertical-align:middle}
+.t.click tbody tr{cursor:pointer}.t.click tbody tr:hover td{background:#fff4ec}
+.chip{display:inline-block;padding:4px 10px;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap}
+.c0{background:#f1e6fa;color:#5c2387}.c1{background:#e3ecf6;color:#203c5d}.c2{background:#fff3cc;color:#6b4e00}.c3{background:#e3f4e8;color:#1b6b35}
+.late{color:#c0261d;font-weight:700}.ok{color:#1b6b35}.ko{color:#c0261d}.na{color:#8a94a3}
+.card{background:#fff;border-radius:12px;padding:20px 24px;display:flex;flex-direction:column;gap:16px;border:2px solid transparent}
+.card.err{border-color:#c0261d !important}
+.sec-title{display:flex;align-items:center;gap:12px}.sec-title h2{margin:0;font:700 18px Parkinsans,Arial,sans-serif;color:#203c5d}
+.hex{width:30px;height:33px;flex:none}
+.grid{display:grid;gap:16px}
+.tc{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:10px;cursor:pointer;border:1.5px solid #e9d9cc;background:#fdf7f3}.tc.on{border-color:#ff721e;background:#fff0e5}
+.kv{text-align:left;background:#fff;color:#203c5d;border:2px solid #e6e2dc;border-top:5px solid #ff721e;border-radius:10px;padding:14px 16px;cursor:pointer;font-family:inherit}.kv:hover{border-color:#ff721e;background:#fff7f1}.kv.on{background:#203c5d;color:#fff;border-color:#203c5d;border-top-color:#ff721e}
+.big{display:flex;flex-direction:column;gap:12px}.bt{margin:0;font:700 16px Parkinsans,Arial,sans-serif;color:#203c5d;text-transform:uppercase;letter-spacing:.04em;border-bottom:3px solid #ff721e;padding-bottom:6px}
+.blk{background:#fff;border:1px solid #e6e2dc;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}.st{margin:0 0 2px;font:700 14px Parkinsans,Arial,sans-serif;color:#203c5d}
+.rw{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid #f0ece6;font-size:14px}.rl{font-size:12px;font-weight:600;color:#3d4a5a;padding-top:2px}
+.hist{font-size:13px;border-left:3px solid #ff721e;padding-left:10px;white-space:pre-line}
+.overlay{position:fixed;inset:0;background:rgba(32,60,93,.45);display:flex;align-items:center;justify-content:center;padding:24px;z-index:60}
+.dialog{background:#fff;border-radius:14px;border-top:6px solid #ff721e;max-width:640px;width:100%;max-height:85vh;overflow:auto;padding:22px 24px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.drawer-bg{position:fixed;inset:0;background:rgba(32,60,93,.35);z-index:40;display:flex;justify-content:flex-end}
+.drawer{background:#f6f4f1;width:min(1040px,100%);height:100%;overflow:auto;box-sizing:border-box;padding:20px 24px 32px;display:flex;flex-direction:column;gap:18px;border-left:6px solid #ff721e}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#203c5d;color:#fff;padding:12px 18px;border-radius:8px;font-size:14px;z-index:80;max-width:90vw}
+.bar-row{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13px;padding:3px 0}
+.bar-track{height:18px;background:#f0ece6;border-radius:4px;overflow:hidden}.bar-fill{height:100%;background:#203c5d;border-radius:0 4px 4px 0;min-width:2px}
+.bar-row:hover .bar-fill{background:#ff721e}
+.tile{background:#fff;border-radius:10px;border-top:5px solid #ff721e;padding:14px 16px}.tile .v{font:700 28px Parkinsans,Arial,sans-serif;color:#203c5d}.tile .l{font-size:13px;color:#3d4a5a}
+.alert-red{background:#fdf1f0;color:#8c1d16;border-left:4px solid #c0261d;border-radius:6px;padding:8px 12px;font-size:13px;line-height:1.4}
+</style>
+</head>
+<body>
+
+<div style="height:6px;background:#ff721e"></div>
+<header style="background:#fff;border-bottom:1px solid #e6e2dc">
+  <div style="max-width:1360px;margin:0 auto;padding:16px 24px 0;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+    <div style="display:flex;align-items:center;gap:20px;padding-bottom:14px">
+      <img src="logo.png" alt="la SPA" style="width:130px;height:auto">
+      <div>
+        <h1 class="h" style="margin:0;font-size:22px;color:#203c5d">Demandes d'exercice de droit</h1>
+        <div id="userbar" hidden style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:6px;font-size:13px;color:#3d4a5a">
+          <span id="userinfo"></span>
+          <button class="lnk" style="color:#203c5d;text-decoration:underline;font-size:13px" data-action="logout">se déconnecter</button>
+        </div>
+      </div>
+    </div>
+    <nav id="tabs" hidden style="display:flex;flex-wrap:wrap;gap:4px">
+      <button class="tab" data-tab="saisie">1. Saisie</button>
+      <button class="tab" data-tab="suivi">2. Suivi <span style="font-weight:500" id="nbEnCours"></span></button>
+      <button class="tab" data-tab="stats">3. Statistiques</button>
+      <button class="tab admin-only" data-tab="prosp">4. Prospects et blacklist</button>
+      <button class="tab admin-only" data-tab="param">5. Paramétrage</button>
+    </nav>
+  </div>
+</header>
+
+<!-- Connexion -->
+<section id="login" hidden>
+  <div class="wrap" style="max-width:440px">
+    <form id="loginForm" class="card" style="border-top:5px solid #ff721e">
+      <h2 class="h" style="margin:0;font-size:20px;color:#203c5d">Connexion</h2>
+      <label class="lab">Adresse e-mail<input class="inp" type="email" id="loginEmail" autocomplete="username" required></label>
+      <label class="lab">Mot de passe<input class="inp" type="password" id="loginPwd" autocomplete="current-password" required></label>
+      <div id="loginErr" class="ko" style="font-size:14px;font-weight:600" hidden></div>
+      <button class="btn-main" type="submit" id="loginBtn">se connecter</button>
+      <p style="margin:0;font-size:12px;color:#3d4a5a">Accès réservé aux personnes autorisées. Mot de passe oublié : contactez l'administrateur de l'application.</p>
+    </form>
+  </div>
+</section>
+
+<main id="app" hidden>
+  <section id="tab-saisie" hidden></section>
+  <section id="tab-suivi" hidden></section>
+  <section id="tab-stats" hidden></section>
+  <section id="tab-prosp" hidden></section>
+  <section id="tab-param" hidden></section>
+</main>
+
+<div id="drawer"></div>
+<div id="modal"></div>
+<div id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
