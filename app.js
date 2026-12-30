@@ -683,19 +683,19 @@ function renderFiche() {
   if ($('#dDateRep')) $('#dDateRep').onchange = async e => {
     if (!e.target.value) { toast('La date de réponse est obligatoire pour une demande terminée.'); e.target.value = d.date_reponse || ''; return; }
     const r = await sb.from('demandes').update({ date_reponse: e.target.value }).eq('id', d.id);
-    if (r.error) toast(errMsg(r.error)); else { await addSuivi(d.id, today(), 'Date de réponse modifiée : ' + fr(e.target.value)); await refreshAfterChange(); }
+    if (r.error) toast(errMsg(r.error)); else { await refreshAfterChange(); }
   };
   $('#dUrg').onclick = e => { e.preventDefault(); const nv = !d.urgence;
     showModal({ title: nv ? 'Marquer la demande comme urgente ?' : 'Retirer l\'urgence ?', cancel: true, okTxt: 'confirmer',
       html: esc(nv ? 'La demande ' + d.numero + ' sera marquée urgente : elle apparaîtra dans la vue « urgentes » et ce changement sera inscrit dans l\'historique du suivi.' : 'La demande ' + d.numero + ' ne sera plus urgente. Ce changement sera inscrit dans l\'historique du suivi.'),
-      onOk: async () => { const r = await sb.from('demandes').update({ urgence: nv }).eq('id', d.id); if (r.error) throw r.error; await addSuivi(d.id, today(), nv ? 'Marquée urgente' : 'Urgence retirée'); await refreshAfterChange(); } }); };
+      onOk: async () => { const r = await sb.from('demandes').update({ urgence: nv }).eq('id', d.id); if (r.error) throw r.error; await refreshAfterChange(); } }); };
   $('#dId').onclick = e => { e.preventDefault(); const nv = !d.identite_validee;
     showModal({ title: nv ? 'Valider l\'identité du demandeur ?' : 'Annuler la validation d\'identité ?', cancel: true, okTxt: 'confirmer',
       html: esc(nv ? 'Vous confirmez avoir vérifié l\'identité du demandeur (pièce reçue et conforme). La demande ' + d.numero + ' pourra alors être traitée. La validation sera inscrite dans l\'historique du suivi.' : 'L\'identité du demandeur ne sera plus considérée comme validée : la demande ' + d.numero + ' ne devra pas être traitée tant qu\'elle ne l\'est pas. Ce changement sera inscrit dans l\'historique.'),
-      onOk: async () => { const r = await sb.from('demandes').update({ identite_validee: nv }).eq('id', d.id); if (r.error) throw r.error; await addSuivi(d.id, today(), nv ? 'Identité du demandeur validée' : 'Validation d\'identité annulée'); await refreshAfterChange(); } }); };
+      onOk: async () => { const r = await sb.from('demandes').update({ identite_validee: nv }).eq('id', d.id); if (r.error) throw r.error; await refreshAfterChange(); } }); };
   $('#dCplx').onchange = async e => {
     const r = await sb.from('demandes').update({ complexe: e.target.checked }).eq('id', d.id);
-    if (r.error) toast(errMsg(r.error)); else { await addSuivi(d.id, today(), e.target.checked ? 'Demande passée en complexe (délai de 3 mois)' : 'Demande repassée en délai standard (1 mois)'); await refreshAfterChange(); }
+    if (r.error) toast(errMsg(r.error)); else { await refreshAfterChange(); }
   };
   if ($('#dToDon')) $('#dToDon').onclick = () => showModal({ title: 'Passer ' + d.numero + ' en « retrouvée en base » ?', cancel: true, okTxt: 'enregistrer',
     html: esc('À utiliser si la personne a finalement été retrouvée en base. La demande ne sera plus un prospect : elle sortira de la liste des prospects et des prochains exports pour la blacklist.' + (d.export_date ? '\nElle figure déjà dans l\'export du ' + fr(d.export_date) + ' : ce fichier reste inchangé.' : '') + '\nLa correction sera inscrite dans l\'historique du suivi.'),
@@ -704,7 +704,6 @@ function renderFiche() {
       const num = (ctx.input || '').trim();
       if (!num) { ctx.err('Saisissez le n° donateur.'); return false; }
       const r = await sb.from('demandes').update({ en_base: 'OUI', id_donateur: num }).eq('id', d.id); if (r.error) throw r.error;
-      await addSuivi(d.id, today(), 'Correction : personne retrouvée en base (n° donateur ' + num + '), n\'est plus un prospect');
       await refreshAfterChange();
     } });
   $$('#drawer [data-hist]').forEach(b => b.onclick = () => { const h = d.hist.find(x => x.id === Number(b.dataset.hist)); showModal({ title: 'Suivi du ' + fr(h.date_evenement), html: esc(h.texte), okTxt: 'fermer' }); });
@@ -725,7 +724,7 @@ async function addNote(d) {
       if (!ids.length) { toast('Cochez au moins une action faite en base.'); return; }
       const r = await sb.from('demande_actions').insert(ids.map(id => ({ demande_id: d.id, action_id: id, date_action: n.date })));
       if (r.error) throw r.error;
-      await addSuivi(d.id, n.date, 'Actions en base : ' + ids.map(actLabel).join(', ') + (txt ? ' – ' + txt : ''));
+      if (txt) await addSuivi(d.id, n.date, txt);   // la ligne « Actions en base » est écrite par la base
     } else {
       if (!txt) { toast('Saisissez le texte du suivi.'); return; }
       await addSuivi(d.id, n.date, txt);
@@ -743,7 +742,6 @@ function changeStatut(d, v) {
       onOk: async ctx => {
         if (!ctx.date) { ctx.err('Renseignez la date de réponse pour valider.'); return false; }
         const r = await sb.from('demandes').update({ statut: 'Terminée', date_reponse: ctx.date }).eq('id', d.id); if (r.error) throw r.error;
-        await addSuivi(d.id, ctx.date, 'Statut → Terminée (réponse envoyée le ' + fr(ctx.date) + ')');
         await refreshAfterChange();
       } });
     return;
@@ -751,7 +749,6 @@ function changeStatut(d, v) {
   (async () => {
     const r = await sb.from('demandes').update({ statut: v, date_reponse: null }).eq('id', d.id);
     if (r.error) { toast(errMsg(r.error)); return; }
-    await addSuivi(d.id, today(), 'Statut → ' + v);
     await refreshAfterChange();
   })();
 }
