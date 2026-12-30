@@ -652,6 +652,35 @@ function exportListe() {
 /* ---------- Fiche (panneau latéral) ---------- */
 function openFiche(id) { S.sel = id; S.note = { kind: 'texte', date: '', texte: '', acts: {} }; renderFiche(); }
 function closeFiche() { S.sel = null; $('#drawer').innerHTML = ''; }
+/* Rechargement automatique (toutes les 30 s et au retour sur l'onglet), sans toucher à une saisie en cours */
+let autoBusy = false, autoPending = false;
+function sigDem() { return (S.dem || []).map(d => d.id + ':' + d.updated_at + ':' + d.hist.length + ':' + d.actions.length + ':' + d.codes.length).join('|') + '#' + (S.files || []).map(f => f.id + ':' + (f.export_contacts || []).length).join('|'); }
+function userIsTyping() {
+  const a = document.activeElement;
+  return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio');
+}
+function applyAutoRefresh() {
+  if (userIsTyping() || $('#modal').innerHTML || document.querySelector('.dd-panel:not([hidden])')) { autoPending = true; return; }
+  autoPending = false;
+  if (S.tab === 'saisie') refreshSaisie();
+  else if (S.tab === 'suivi') renderSuivi();
+  else if (S.tab === 'stats') renderStats();
+  else if (S.tab === 'prosp') renderProsp();
+  if (S.sel) { keepNote(); renderFiche(); }
+}
+async function autoRefresh() {
+  if (!S.profil || autoBusy || document.hidden || $('#app').hidden) return;
+  autoBusy = true;
+  try {
+    const before = sigDem();
+    await loadDemandes();
+    if (before !== sigDem() || autoPending) applyAutoRefresh();
+  } catch (e) { /* réseau momentanément indisponible : on réessaiera */ }
+  finally { autoBusy = false; }
+}
+setInterval(autoRefresh, 30 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoRefresh(); });
+document.addEventListener('focusout', () => setTimeout(() => { if (autoPending && S.profil) applyAutoRefresh(); }, 400));
 async function refreshAfterChange() { await loadDemandes(); if (S.tab === 'suivi') renderSuiviTable(); if (S.sel) renderFiche(); }
 function renderFiche() {
   const d = S.dem.find(x => x.id === S.sel); if (!d) { closeFiche(); return; }
