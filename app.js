@@ -186,7 +186,7 @@ async function loadParams() {
 }
 async function loadDemandes() {
   const { data, error } = await sb.from('demandes')
-    .select('*, demande_types(type_code), demande_actions(id, action_id, date_action), suivis(id, date_evenement, texte, created_at)')
+    .select('*, demande_types(type_code), demande_actions(id, action_id, date_action), suivis(id, date_evenement, texte, created_at, auteur)')
     .order('date_reception', { ascending: true }).order('id', { ascending: true });
   if (error) throw error;
   S.dem = data.map(enrich);
@@ -238,8 +238,9 @@ document.addEventListener('click', async e => {
 /* =====================================================================
    1. SAISIE
    ===================================================================== */
+function pecLocked() { return !!(S.profil && S.profil.groupe_id && S.profil.role !== 'admin'); }
 function emptyForm() {
-  return { date: '', complexe: false, source: '', pec: '', urgence: false, civ: '', nom: '', prenom: '', email: '', voie: '', compl: '', cp: '', ville: '',
+  return { date: '', complexe: false, source: '', pec: (S.profil && S.profil.groupe_id) ? String(S.profil.groupe_id) : '', urgence: false, civ: '', nom: '', prenom: '', email: '', voie: '', compl: '', cp: '', ville: '',
     enBase: '', idDon: '', procuration: false, tiersNom: '', tiersPrenom: '', tiersEmail: '', statut: '', dateRep: '', stops: {}, dateActions: '', types: {}, comment: '' };
 }
 function pills(field, opts, statut) {
@@ -259,7 +260,8 @@ function renderSaisie() {
       '<div class="lab">Date maximale de réponse<div style="font-size:15px;font-weight:700;color:#203c5d" id="dateMax">—</div></div></div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end">' +
       '<div class="lab">Source de la demande *' + pills('source', [{ v: 'Email', l: 'Email' }, { v: 'Courrier', l: 'Courrier' }]) + '</div>' +
-      '<div class="lab">Personne en charge *' + pills('pec', pecOpts) + '</div>' +
+      (pecLocked() ? '<div class="lab">Personne en charge<div class="pills" data-pills="pec" data-locked="1"><button type="button" class="pill on" data-v="' + esc(S.form.pec) + '" disabled style="cursor:default;opacity:1">' + esc(pecLabel(S.profil.groupe_id)) + '</button><span style="font-size:12px;font-weight:400;color:#3d4a5a;align-self:center">votre groupe (automatique)</span></div></div>'
+        : '<div class="lab">Personne en charge *' + pills('pec', pecOpts) + '</div>') +
       '<label class="cb" style="min-height:40px"><input type="checkbox" data-f="urgence"> Demande urgente</label></div>') +
   sec(2, 'sec2', 'Personne concernée',
     '<div class="lab">Civilité' + pills('civ', [{ v: 'MME', l: 'MME' }, { v: 'M', l: 'M' }, { v: 'AUT', l: 'AUT' }]) + '</div>' +
@@ -316,6 +318,7 @@ function renderSaisie() {
   root.addEventListener('change', onSaisieInput);
   root.addEventListener('click', e => {
     const b = e.target.closest('[data-pills] .pill'); if (!b) return;
+    if (b.parentElement.dataset.locked) return;
     const field = b.parentElement.dataset.pills, v = b.dataset.v;
     S.form[field] = S.form[field] === v ? '' : v;
     if (field === 'statut' && S.form.statut !== 'Terminée') S.form.dateRep = '';
@@ -608,7 +611,7 @@ function exportListe() {
     on(d.procuration), d.procuration ? d.tiers_nom : '', d.procuration ? d.tiers_prenom : '', d.procuration ? d.tiers_email : '']
     .concat(types.map(t => on(d.codes.indexOf(t.code) >= 0)))
     .concat([d.actions.map(a => '[' + fr(a.date_action) + '] ' + actLabel(a.action_id)).join('\n'), d.export_date, on(d.demo),
-      d.hist.map(h => '[' + fr(h.date_evenement) + '] ' + h.texte.replace(/\r?\n+/g, ' ') + '  (saisi le ' + fr(h.created_at) + ')').join('\n')]));
+      d.hist.map(h => '[' + fr(h.date_evenement) + '] ' + h.texte.replace(/\r?\n+/g, ' ') + '  (saisi le ' + fr(h.created_at) + (h.auteur ? ' par ' + h.auteur : '') + ')').join('\n')]));
   xlsxDownload('demandes_' + today() + '.xlsx', 'Demandes', cols, data);
 }
 
@@ -651,7 +654,7 @@ function renderFiche() {
           const lg = h.texte.length > 140;
           return '<div class="hist"><strong>' + esc(fr(h.date_evenement)) + '</strong> – ' + esc(lg ? h.texte.slice(0, 140) + '…' : h.texte) +
             (lg ? ' <button class="lnk" style="color:#203c5d;text-decoration:underline;font-size:13px;padding:0;min-height:0" data-hist="' + h.id + '">lire tout</button>' : '') +
-            '<div style="font-size:11px;color:#3d4a5a">saisi le ' + esc(fr(h.created_at)) + '</div></div>';
+            '<div style="font-size:11px;color:#3d4a5a">saisi le ' + esc(fr(h.created_at)) + (h.auteur ? ' par ' + esc(h.auteur) : '') + '</div></div>';
         }).join('') : '<p style="margin:0;font-size:13px;color:#3d4a5a">Aucun suivi.</p>') + '</div>' +
         '<div class="blk" style="gap:10px"><h4 class="st">Nouveau suivi</h4>' +
           '<div class="pills"><button class="pill' + (n.kind === 'texte' ? ' on' : '') + '" data-nk="texte" style="min-height:34px;font-size:13px">Texte</button><button class="pill' + (n.kind === 'action' ? ' on' : '') + '" data-nk="action" style="min-height:34px;font-size:13px">Action faite en base</button></div>' +
@@ -849,14 +852,16 @@ async function renderComptes() {
   if (error) { box.innerHTML = '<p class="ko">Erreur : ' + esc(errMsg(error)) + '</p>'; return; }
   const me = S.profil.id;
   box.innerHTML = '<h2 class="h" style="margin:0;font-size:17px;color:#203c5d">Comptes utilisateurs</h2>' +
-    '<p style="margin:0;font-size:13px;color:#3d4a5a;line-height:1.45"><strong>Créer un compte :</strong> Supabase → Authentication → Users → Add user → Create new user (e-mail + mot de passe provisoire, cocher « Auto Confirm User »). Le compte apparaît ici automatiquement avec le rôle « user ». À sa première connexion, la personne devra choisir son propre mot de passe.</p>' +
-    '<div style="overflow-x:auto"><table class="t" style="min-width:760px"><thead><tr><th scope="col" style="width:32%">E-mail</th><th scope="col" style="width:14%">Rôle</th><th scope="col" style="width:12%">Actif</th><th scope="col" style="width:18%">Mot de passe</th><th scope="col" style="width:24%">Action</th></tr></thead><tbody>' +
+    '<p style="margin:0;font-size:13px;color:#3d4a5a;line-height:1.45"><strong>Créer un compte :</strong> Supabase → Authentication → Users → Add user → Create new user (e-mail + mot de passe provisoire, cocher « Auto Confirm User »). Le compte apparaît ici automatiquement avec le rôle « user » : choisissez ensuite son groupe. Un utilisateur rattaché à un groupe saisit toujours pour ce groupe ; un administrateur peut en choisir un autre. À sa première connexion, la personne devra choisir son propre mot de passe.</p>' +
+    '<div style="overflow-x:auto"><table class="t" style="min-width:900px"><thead><tr><th scope="col" style="width:26%">E-mail</th><th scope="col" style="width:14%">Rôle</th><th scope="col" style="width:16%">Groupe</th><th scope="col" style="width:12%">Actif</th><th scope="col" style="width:18%">Mot de passe</th><th scope="col" style="width:14%">Action</th></tr></thead><tbody>' +
     data.map(u => '<tr><td>' + esc(u.email) + (u.id === me ? ' <span class="chip c1">vous</span>' : '') + '</td>' +
       '<td><select class="inp" style="height:34px" data-urole="' + u.id + '"' + (u.id === me ? ' disabled' : '') + '><option value="user"' + (u.role === 'user' ? ' selected' : '') + '>user</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>admin</option></select></td>' +
+      '<td><select class="inp" style="height:34px" data-ugrp="' + u.id + '"><option value="">— aucun —</option>' + S.params.pec.filter(g => g.actif || g.id === u.groupe_id).map(g => '<option value="' + g.id + '"' + (u.groupe_id === g.id ? ' selected' : '') + '>' + esc(g.libelle) + '</option>').join('') + '</select></td>' +
       '<td><label class="cb"><input type="checkbox" data-uactif="' + u.id + '"' + (u.actif ? ' checked' : '') + (u.id === me ? ' disabled' : '') + '> ' + (u.actif ? 'oui' : 'non') + '</label></td>' +
       '<td>' + (u.doit_changer_mdp ? '<span class="chip c2">provisoire</span>' : '<span class="chip c3">personnel</span>') + '</td>' +
       '<td><button class="pill" style="min-height:34px;font-size:13px" data-ureset="' + esc(u.email) + '">réinitialiser le mot de passe</button></td></tr>').join('') +
     '</tbody></table></div>';
+  $$('#comptes [data-ugrp]').forEach(s => s.onchange = async () => { const r = await sb.from('profils').update({ groupe_id: s.value ? Number(s.value) : null }).eq('id', s.dataset.ugrp); toast(r.error ? errMsg(r.error) : 'Groupe mis à jour.' + (s.dataset.ugrp === S.profil.id ? ' Reconnectez-vous pour qu\'il s\'applique à votre saisie.' : '')); renderComptes(); });
   $$('#comptes [data-urole]').forEach(s => s.onchange = async () => { const r = await sb.from('profils').update({ role: s.value }).eq('id', s.dataset.urole); toast(r.error ? errMsg(r.error) : 'Rôle mis à jour.'); renderComptes(); });
   $$('#comptes [data-uactif]').forEach(c => c.onchange = async () => { const r = await sb.from('profils').update({ actif: c.checked }).eq('id', c.dataset.uactif); toast(r.error ? errMsg(r.error) : (c.checked ? 'Compte activé.' : 'Compte désactivé : il ne peut plus accéder aux données.')); renderComptes(); });
   $$('#comptes [data-ureset]').forEach(b => b.onclick = () => {
@@ -903,7 +908,7 @@ function bindPurge() {
   };
 }
 const PARAM_DEF = [
-  { key: 'pec', table: 'personnes_en_charge', title: 'Personnes en charge', ph: 'Initiales ou nom' },
+  { key: 'pec', table: 'personnes_en_charge', title: 'Personnes en charge (groupes)', ph: 'Nouveau groupe (ex. DAJ)' },
   { key: 'types', table: 'types_droit', title: 'Types de droit', ph: 'Nouveau type de droit' },
   { key: 'actions', table: 'actions_base', title: 'Actions en base', ph: 'Nouvelle action (ex. date de décès)' }
 ];
