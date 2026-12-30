@@ -100,6 +100,23 @@ textarea.inp{height:72px;padding:10px 12px;resize:vertical}
   </div>
 </section>
 
+<!-- Première connexion : changement obligatoire du mot de passe -->
+<section id="firstLogin" hidden>
+  <div class="wrap" style="max-width:480px">
+    <form id="firstForm" class="card" style="border-top:5px solid #ff721e">
+      <h2 class="h" style="margin:0;font-size:20px;color:#203c5d">Première connexion</h2>
+      <p style="margin:0;font-size:14px;line-height:1.45">Votre mot de passe est provisoire. Choisissez votre mot de passe personnel (12 caractères minimum). Vous serez ensuite déconnecté(e) et devrez vous reconnecter avec ce nouveau mot de passe.</p>
+      <p style="margin:0;font-size:13px;color:#3d4a5a" id="firstEmail"></p>
+      <label class="lab">Mot de passe actuel (provisoire)<input class="inp" type="password" id="fpOld" autocomplete="current-password" required></label>
+      <label class="lab">Nouveau mot de passe<input class="inp" type="password" id="fpNew" autocomplete="new-password" minlength="12" required></label>
+      <label class="lab">Confirmer le nouveau mot de passe<input class="inp" type="password" id="fpNew2" autocomplete="new-password" minlength="12" required></label>
+      <div id="fpErr" class="ko" style="font-size:14px;font-weight:600" hidden></div>
+      <button class="btn-main" type="submit" id="fpBtn">changer mon mot de passe</button>
+      <button class="pill" type="button" data-action="logout" style="align-self:flex-start">annuler et se déconnecter</button>
+    </form>
+  </div>
+</section>
+
 <main id="app" hidden>
   <section id="tab-saisie" hidden></section>
   <section id="tab-suivi" hidden></section>

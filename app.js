@@ -89,6 +89,7 @@ function showModal(o) {
     '<h2 class="h" style="margin:0;font-size:18px;color:#203c5d">' + esc(o.title) + '</h2>' +
     (o.html ? '<div style="font-size:14px;line-height:1.5;white-space:pre-line">' + o.html + '</div>' : '') +
     (o.date ? '<label class="lab" style="width:240px">' + esc(o.date.label) + ' *<input class="inp" type="date" id="mDate" value="' + esc(o.date.value || '') + '"></label>' : '') +
+    (o.input ? '<label class="lab">' + esc(o.input.label) + '<input class="inp" id="mInput" value="' + esc(o.input.value || '') + '"></label>' : '') +
     (o.comment ? '<p style="margin:0;font-size:12px;color:#8c1d16">Ne collez aucune donnée sensible (santé, religion, opinions…) : uniquement ce qui est utile au traitement de la demande.</p><textarea class="inp" id="mComment" style="height:260px" placeholder="Collez ici le texte de la demande (e-mail, courrier…)">' + esc(o.commentValue || '') + '</textarea>' : '') +
     '<div id="mErr" class="ko" style="font-size:14px;font-weight:600" hidden></div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end">' +
@@ -97,7 +98,7 @@ function showModal(o) {
   const close = () => { m.innerHTML = ''; };
   if (o.cancel) $('#mCancel').onclick = close;
   $('#mOk').onclick = async () => {
-    const ctx = { date: o.date ? $('#mDate').value : null, comment: o.comment ? $('#mComment').value : null, err: t => { const e = $('#mErr'); e.textContent = t; e.hidden = false; } };
+    const ctx = { input: o.input ? $('#mInput').value : null, date: o.date ? $('#mDate').value : null, comment: o.comment ? $('#mComment').value : null, err: t => { const e = $('#mErr'); e.textContent = t; e.hidden = false; } };
     $('#mOk').disabled = true;
     let keep = false;
     try { keep = o.onOk ? (await o.onOk(ctx)) === false : false; } catch (e) { ctx.err(errMsg(e)); keep = true; }
@@ -118,9 +119,9 @@ async function init() {
   sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') showLogin(); });
 }
 function showLogin(msg) {
-  $('#login').hidden = false; $('#app').hidden = true; $('#tabs').hidden = true; $('#userbar').hidden = true;
+  $('#login').hidden = false; $('#firstLogin').hidden = true; $('#app').hidden = true; $('#tabs').hidden = true; $('#userbar').hidden = true;
   $('#drawer').innerHTML = ''; $('#modal').innerHTML = '';
-  const e = $('#loginErr'); if (msg) { e.textContent = msg; e.hidden = false; } else e.hidden = true;
+  const e = $('#loginErr'); e.className = 'ko'; if (msg) { e.textContent = msg; e.hidden = false; } else e.hidden = true;
 }
 $('#loginForm').addEventListener('submit', async ev => {
   ev.preventDefault();
@@ -131,12 +132,39 @@ $('#loginForm').addEventListener('submit', async ev => {
   $('#loginPwd').value = '';
   await afterLogin();
 });
+function showFirstLogin(email) {
+  $('#login').hidden = true; $('#app').hidden = true; $('#tabs').hidden = true; $('#userbar').hidden = true;
+  $('#firstLogin').hidden = false; $('#firstEmail').textContent = 'Compte : ' + email; $('#firstForm').dataset.email = email;
+  ['#fpOld', '#fpNew', '#fpNew2'].forEach(s => { $(s).value = ''; }); $('#fpErr').hidden = true; $('#fpOld').focus();
+}
+$('#firstForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const err = t => { const e = $('#fpErr'); e.textContent = t; e.hidden = false; };
+  const email = $('#firstForm').dataset.email, oldP = $('#fpOld').value, n1 = $('#fpNew').value, n2 = $('#fpNew2').value;
+  if (n1.length < 12) return err('Le nouveau mot de passe doit contenir au moins 12 caractères.');
+  if (n1 !== n2) return err('Les deux nouveaux mots de passe ne sont pas identiques.');
+  if (n1 === oldP) return err('Le nouveau mot de passe doit être différent du mot de passe provisoire.');
+  const btn = $('#fpBtn'); btn.disabled = true;
+  try {
+    const chk = await sb.auth.signInWithPassword({ email: email, password: oldP });
+    if (chk.error) { err('Le mot de passe actuel est incorrect.'); return; }
+    const up = await sb.auth.updateUser({ password: n1 });
+    if (up.error) { err('Le nouveau mot de passe a été refusé : ' + errMsg(up.error)); return; }
+    const fl = await sb.rpc('mot_de_passe_change');
+    if (fl.error) { err('Erreur : ' + errMsg(fl.error)); return; }
+    await sb.auth.signOut();
+    showLogin();
+    $('#loginEmail').value = email;
+    const e = $('#loginErr'); e.textContent = 'Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.'; e.hidden = false; e.className = 'ok';
+  } finally { btn.disabled = false; }
+});
 async function afterLogin() {
   const { data: u } = await sb.auth.getUser();
   if (!u || !u.user) { showLogin(); return; }
   const { data: prof, error: pErr } = await sb.from('profils').select('*').eq('id', u.user.id).maybeSingle();
   if (pErr) { await sb.auth.signOut(); showLogin('Erreur technique à la lecture du profil : ' + errMsg(pErr)); return; }
   if (!prof || !prof.actif) { await sb.auth.signOut(); showLogin('Ce compte n\'est pas autorisé à utiliser l\'application.'); return; }
+  if (prof.doit_changer_mdp) { showFirstLogin(prof.email); return; }
   S.profil = prof;
   $('#login').hidden = true; $('#app').hidden = false; $('#tabs').hidden = false; $('#userbar').hidden = false;
   $('#userinfo').textContent = 'Connecté : ' + prof.email + (isAdmin() ? ' (administrateur)' : '');
@@ -810,6 +838,39 @@ function renderStats() {
   $('#statYear').onchange = e => { statYear = e.target.value; renderStats(); };
 }
 
+/* ---------- Comptes utilisateurs (admin) ---------- */
+function mdpProvisoire() {
+  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', a = new Uint32Array(14); crypto.getRandomValues(a);
+  return Array.from(a, n => c[n % c.length]).join('').replace(/^(.{4})(.{5})(.{5})$/, '$1-$2-$3');
+}
+async function renderComptes() {
+  const box = $('#comptes'); if (!box) return;
+  const { data, error } = await sb.from('profils').select('*').order('email');
+  if (error) { box.innerHTML = '<p class="ko">Erreur : ' + esc(errMsg(error)) + '</p>'; return; }
+  const me = S.profil.id;
+  box.innerHTML = '<h2 class="h" style="margin:0;font-size:17px;color:#203c5d">Comptes utilisateurs</h2>' +
+    '<p style="margin:0;font-size:13px;color:#3d4a5a;line-height:1.45"><strong>Créer un compte :</strong> Supabase → Authentication → Users → Add user → Create new user (e-mail + mot de passe provisoire, cocher « Auto Confirm User »). Le compte apparaît ici automatiquement avec le rôle « user ». À sa première connexion, la personne devra choisir son propre mot de passe.</p>' +
+    '<div style="overflow-x:auto"><table class="t" style="min-width:760px"><thead><tr><th scope="col" style="width:32%">E-mail</th><th scope="col" style="width:14%">Rôle</th><th scope="col" style="width:12%">Actif</th><th scope="col" style="width:18%">Mot de passe</th><th scope="col" style="width:24%">Action</th></tr></thead><tbody>' +
+    data.map(u => '<tr><td>' + esc(u.email) + (u.id === me ? ' <span class="chip c1">vous</span>' : '') + '</td>' +
+      '<td><select class="inp" style="height:34px" data-urole="' + u.id + '"' + (u.id === me ? ' disabled' : '') + '><option value="user"' + (u.role === 'user' ? ' selected' : '') + '>user</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>admin</option></select></td>' +
+      '<td><label class="cb"><input type="checkbox" data-uactif="' + u.id + '"' + (u.actif ? ' checked' : '') + (u.id === me ? ' disabled' : '') + '> ' + (u.actif ? 'oui' : 'non') + '</label></td>' +
+      '<td>' + (u.doit_changer_mdp ? '<span class="chip c2">provisoire</span>' : '<span class="chip c3">personnel</span>') + '</td>' +
+      '<td><button class="pill" style="min-height:34px;font-size:13px" data-ureset="' + esc(u.email) + '">réinitialiser le mot de passe</button></td></tr>').join('') +
+    '</tbody></table></div>';
+  $$('#comptes [data-urole]').forEach(s => s.onchange = async () => { const r = await sb.from('profils').update({ role: s.value }).eq('id', s.dataset.urole); toast(r.error ? errMsg(r.error) : 'Rôle mis à jour.'); renderComptes(); });
+  $$('#comptes [data-uactif]').forEach(c => c.onchange = async () => { const r = await sb.from('profils').update({ actif: c.checked }).eq('id', c.dataset.uactif); toast(r.error ? errMsg(r.error) : (c.checked ? 'Compte activé.' : 'Compte désactivé : il ne peut plus accéder aux données.')); renderComptes(); });
+  $$('#comptes [data-ureset]').forEach(b => b.onclick = () => {
+    const email = b.dataset.ureset;
+    showModal({ title: 'Réinitialiser le mot de passe de ' + email + ' ?', cancel: true, okTxt: 'réinitialiser', input: { label: 'Mot de passe provisoire (12 caractères minimum)', value: mdpProvisoire() },
+      html: 'Le mot de passe actuel sera remplacé par ce mot de passe provisoire. Communiquez-le à la personne par un canal sûr (pas dans le même e-mail que son identifiant). À sa prochaine connexion, elle devra choisir un nouveau mot de passe.',
+      onOk: async ctx => {
+        if ((ctx.input || '').length < 12) { ctx.err('12 caractères minimum.'); return false; }
+        const r = await sb.rpc('reinitialiser_mot_de_passe', { p_email: email, p_mdp: ctx.input }); if (r.error) throw r.error;
+        toast('Mot de passe provisoire enregistré pour ' + email + '.'); renderComptes();
+      } });
+  });
+}
+
 /* =====================================================================
    4. PARAMÉTRAGE (admin)
    ===================================================================== */
@@ -862,7 +923,8 @@ function renderParam() {
       '<p style="margin:0;font-size:13px;color:#3d4a5a">Uniquement en cas d\'erreur de saisie (doublon, demande saisie par erreur). Toute demande réelle doit être conservée et historisée.</p>' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end"><label class="lab" style="flex:1 1 260px">N° de la demande<input class="inp" id="delNum" placeholder="ex. SPA_DEDD_2026_12"></label><button class="btn-danger" id="delBtn">supprimer</button></div></section>' +
     purgeHtml() +
-    '<p style="margin:0;font-size:13px;color:#3d4a5a">Comptes utilisateurs : ils se créent dans Supabase (Authentication → Users → Add user), puis on leur donne un rôle (user ou admin) dans la table « profils ».</p></div>';
+    '<section class="card" style="border-top:5px solid #ff721e" id="comptes"><h2 class="h" style="margin:0;font-size:17px;color:#203c5d">Comptes utilisateurs</h2><p style="margin:0;font-size:13px;color:#3d4a5a">Chargement…</p></section></div>';
+  renderComptes();
 
   const def = k => PARAM_DEF.find(p => p.key === k);
   const find = (k, id) => S.params[k].find(it => String(it.id != null ? it.id : it.code) === String(id));
