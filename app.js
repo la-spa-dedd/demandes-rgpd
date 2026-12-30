@@ -167,7 +167,7 @@ async function afterLogin() {
   if (prof.doit_changer_mdp) { showFirstLogin(prof.email); return; }
   S.profil = prof;
   $('#login').hidden = true; $('#app').hidden = false; $('#tabs').hidden = false; $('#userbar').hidden = false;
-  $('#userinfo').textContent = 'Connecté : ' + prof.email + (isAdmin() ? ' (administrateur)' : '');
+  renderUserinfo();
   $$('.admin-only').forEach(b => { b.hidden = !isAdmin(); });
   try { await loadParams(); await loadDemandes(); } catch (e) { toast('Erreur de chargement : ' + errMsg(e)); }
   S.form = emptyForm();
@@ -183,6 +183,14 @@ async function loadParams() {
   ]);
   if (a.error || b.error || c.error) throw (a.error || b.error || c.error);
   S.params.pec = a.data; S.params.types = b.data; S.params.actions = c.data;
+  const cf = await sb.from('config').select('mode_recette').eq('id', 1).maybeSingle();
+  S.recette = !!(cf.data && cf.data.mode_recette);
+  renderUserinfo();
+}
+function renderUserinfo() {
+  if (!S.profil) return;
+  $('#userinfo').innerHTML = 'Connecté : ' + esc(S.profil.email) + (isAdmin() ? ' (administrateur)' : '') +
+    (S.recette ? ' <span class="chip" style="background:#fff1e8;color:#a1430b;border:1px solid #ff721e;font-weight:700" title="Les demandes saisies sont des tests, numérotées RECETTE_…, et seront supprimées avant la mise en service.">MODE RECETTE : saisies de test</span>' : '');
 }
 async function loadDemandes() {
   const { data, error } = await sb.from('demandes')
@@ -504,13 +512,14 @@ function renderSuivi() {
 }
 function refreshSuivi() {
   const R = rangeDem(), enCours = R.filter(d => d.statut !== 'Terminée');
+  const recs = { encours: enCours, late: enCours.filter(d => d.late), urg: enCours.filter(d => d.urgence), term: R.filter(d => d.statut === 'Terminée'), tout: R };
   const counts = { encours: enCours.length, late: enCours.filter(d => d.late).length, urg: enCours.filter(d => d.urgence).length, term: R.length - enCours.length, tout: R.length };
   const hors = S.dem.filter(d => d.statut !== 'Terminée' && !inRange(d)).length;
   const r = S.range;
   $('#yearsTxt').textContent = r.mode === 'years' ? 'Année(s) : ' + r.years.slice().sort().join(', ') : r.mode === 'all' ? 'Toutes les années' : 'Période libre';
   $('#suiviAlert').innerHTML = hors ? '<div class="alert-red" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between"><span><strong>' + hors + ' demande(s) en cours</strong> reçue(s) en dehors de la période affichée (' + esc(rangeLabel()) + ').</span><button class="pill" id="rAll2">afficher toutes les dates</button></div>' : '';
   if ($('#rAll2')) $('#rAll2').onclick = () => { S.range = { mode: 'all' }; renderSuivi(); };
-  $('#suiviViews').innerHTML = VIEWS.map(v => '<button class="kv' + (S.view === v[0] ? ' on' : '') + '" data-view="' + v[0] + '" aria-pressed="' + (S.view === v[0]) + '"><span class="h" style="font-size:30px;font-weight:700;display:block">' + counts[v[0]] + '</span><span style="font-size:13px;display:block">' + v[1] + '</span><span class="h" style="font-size:12px;font-weight:600;display:block;margin-top:6px">' + (S.view === v[0] ? 'vue affichée' : 'afficher ›') + '</span></button>').join('');
+  $('#suiviViews').innerHTML = VIEWS.map(v => '<button class="kv' + (S.view === v[0] ? ' on' : '') + '" data-view="' + v[0] + '" aria-pressed="' + (S.view === v[0]) + '"><span class="h" style="font-size:30px;font-weight:700;display:block">' + counts[v[0]] + '</span><span style="font-size:13px;display:block">' + v[1] + '</span>' + (recs[v[0]].some(d => d.demo) ? '<span style="font-size:11px;display:block;opacity:.85">dont ' + recs[v[0]].filter(d => d.demo).length + ' de recette</span>' : '') + '<span class="h" style="font-size:12px;font-weight:600;display:block;margin-top:6px">' + (S.view === v[0] ? 'vue affichée' : 'afficher ›') + '</span></button>').join('');
   $$('#suiviViews [data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; S.flt.statut = ''; refreshSuivi(); });
   const stOpts = STATUTS.filter(x => S.view === 'tout' || S.view === 'term' || x !== 'Terminée');
   if (stOpts.indexOf(S.flt.statut) < 0) S.flt.statut = '';
@@ -522,7 +531,7 @@ function renderSuiviTable() {
   $('#suiviTable').innerHTML = '<div style="font-size:14px;color:#203c5d;margin-bottom:10px"><strong>' + esc(title) + '</strong> – ' + esc(rangeLabel()) + ' – ' + rows.length + ' demande(s)</div>' +
     (rows.length ? '<div style="overflow-x:auto"><table class="t click" style="min-width:1100px"><thead><tr>' +
     '<th scope="col" style="width:13%">N° demande</th><th scope="col" style="width:7%">Réception</th><th scope="col" style="width:7%">Échéance</th><th scope="col" style="width:5%">En charge</th><th scope="col" style="width:6%">Source</th><th scope="col" style="width:13%">Nom Prénom</th><th scope="col" style="width:14%">E-mail</th><th scope="col" style="width:11%">Donateur / prospect</th><th scope="col" style="width:11%">Motif</th><th scope="col" style="width:4%">Urg.</th><th scope="col" style="width:12%">Statut</th></tr></thead><tbody>' +
-    rows.map(d => '<tr data-id="' + d.id + '"><td><strong>' + esc(d.numero) + '</strong>' + (d.demo ? ' <span class="chip" style="background:#eee9e3;color:#3d4a5a">DÉMO</span>' : '') + '</td><td>' + esc(fr(d.date_reception)) + '</td><td class="' + (d.late ? 'late' : '') + '">' + esc(fr(d.ech)) + '</td><td>' + esc(d.pec) + '</td><td>' + esc(d.source) + '</td>' +
+    rows.map(d => '<tr data-id="' + d.id + '"><td><strong>' + esc(d.numero) + '</strong>' + (d.demo ? ' <span class="chip" style="background:#fff1e8;color:#a1430b">RECETTE</span>' : '') + '</td><td>' + esc(fr(d.date_reception)) + '</td><td class="' + (d.late ? 'late' : '') + '">' + esc(fr(d.ech)) + '</td><td>' + esc(d.pec) + '</td><td>' + esc(d.source) + '</td>' +
       '<td>' + esc([d.civilite, d.nom, d.prenom].filter(Boolean).join(' ')) + (d.procuration ? '<div><span class="chip" style="background:#e3ecf6;color:#203c5d;margin-top:3px">VIA UN TIERS</span></div>' : '') + '</td><td>' + esc(d.email || '') + '</td>' +
       '<td>' + (d.en_base === 'NON' ? '<span class="chip" style="background:#d32f62;color:#fff">PROSPECT</span><div style="font-size:11px;color:#3d4a5a">' + (d.export_date ? 'exporté le ' + esc(fr(d.export_date)) : d.statut === 'Terminée' ? 'à exporter' : 'export après clôture') + '</div>' : '<span style="font-weight:600;color:#203c5d">' + esc(d.id_donateur || '') + '</span>') + '</td>' +
       '<td>' + d.typeShort.map(t => '<div>' + esc(t) + '</div>').join('') + '</td><td>' + (d.urgence ? '<span class="chip" style="background:#fff0c2;color:#c0261d">OUI</span>' : '') + '</td><td><span class="' + chip(d.statut) + '">' + esc(d.statut) + '</span></td></tr>').join('') +
@@ -610,7 +619,7 @@ function exportListe() {
     { h: 'Civilité', w: 8 }, { h: 'Nom', w: 16 }, { h: 'Prénom', w: 14 }, { h: 'E-mail', w: 28 }, { h: 'Numéro + voie', w: 24 }, { h: 'Complément', w: 14 }, { h: 'Code postal', w: 9 }, { h: 'Ville', w: 16 },
     { h: 'En base', w: 8 }, { h: 'N° donateur', w: 12 }, { h: 'Demande par un tiers', w: 10 }, { h: 'Nom du tiers', w: 14 }, { h: 'Prénom du tiers', w: 14 }, { h: 'E-mail du tiers', w: 26 }
   ].concat(types.map(t => ({ h: t.libelle_court, w: 12 })))
-   .concat([{ h: 'Actions en base', w: 38, type: 'wrap' }, { h: 'Date export prospection', w: 12, type: 'date' }, { h: 'Démo', w: 7 }, { h: 'Historique du suivi', w: 90, type: 'wrap' }]);
+   .concat([{ h: 'Actions en base', w: 38, type: 'wrap' }, { h: 'Date export prospection', w: 12, type: 'date' }, { h: 'Recette', w: 9 }, { h: 'Historique du suivi', w: 90, type: 'wrap' }]);
   const data = rows.map(d => [d.numero, d.date_reception, plusM(d.date_reception, 1), plusM(d.date_reception, 3), on(d.complexe), d.statut, d.date_reponse, d.pec, d.source, on(d.urgence), on(d.identite_validee),
     d.civilite, d.nom, d.prenom, d.email, d.voie, d.complement, d.code_postal, d.ville, d.en_base, d.id_donateur,
     on(d.procuration), d.procuration ? d.tiers_nom : '', d.procuration ? d.tiers_prenom : '', d.procuration ? d.tiers_email : '']
@@ -756,9 +765,10 @@ function downloadFile(fi) {
   csvDownload(fileName(fi), ['N° demande', 'Nom', 'Prénom', 'Numéro + voie', 'Complément', 'Code postal', 'Ville'],
     fileRows(fi).map(d => [d.numero, d.nom, d.prenom, d.voie, d.complement, d.code_postal, d.ville]));
 }
+function dontRec(l) { const n = l.filter(d => d.demo).length; return n ? ' (dont ' + n + ' de recette)' : ''; }
 function renderProsp() {
   const prosp = S.dem.filter(d => d.en_base === 'NON');
-  const aExp = prosp.filter(d => d.statut === 'Terminée' && !d.export_date).length;
+  const aExpL = prosp.filter(d => d.statut === 'Terminée' && !d.export_date), aExp = aExpL.length;
   const pv = S.pview;
   const list = prosp.filter(d => pv === 'aexp' ? (d.statut === 'Terminée' && !d.export_date) : pv === 'exp' ? !!d.export_date : pv === 'enc' ? d.statut !== 'Terminée' : true);
   const fileOf = d => S.files.find(f => f.date_export === d.export_date && (f.export_contacts || []).some(c => c.demande_id === d.id));
@@ -766,11 +776,11 @@ function renderProsp() {
     '<p style="margin:0;font-size:14px;color:#3d4a5a;max-width:900px">Prospects = personnes non retrouvées en base. Ils ne sont pas intégrés en base : ils sont seulement exportés pour être exclus des prochaines campagnes papier des routeurs. Seules les demandes terminées sont exportées.</p>' +
     '<div style="background:#fff;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:14px;border-left:6px solid #d32f62">' +
       '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between"><div style="flex:1 1 420px"><h2 class="h" style="margin:0 0 4px;font-size:16px;color:#203c5d">Export pour la blacklist prospection</h2>' +
-      '<div style="font-size:14px"><strong>' + aExp + '</strong> prospect(s) avec une demande terminée, pas encore exporté(s). Chaque export crée un fichier daté (n° de demande, nom, prénom, voie, complément, CP, ville) et marque les contacts qu\'il contient.</div></div>' +
+      '<div style="font-size:14px"><strong>' + aExp + '</strong> prospect(s) avec une demande terminée, pas encore exporté(s)' + esc(dontRec(aExpL)) + '. Chaque export crée un fichier daté (n° de demande, nom, prénom, voie, complément, CP, ville) et marque les contacts qu\'il contient.</div></div>' +
       '<div style="display:flex;flex-wrap:wrap;gap:10px"><button class="btn-main" style="min-height:44px;font-size:15px" id="pNew">exporter les nouveaux</button><button class="pill" id="pAll">exporter tous les prospects terminés</button></div></div>' +
       '<h3 class="h" style="margin:4px 0 0;font-size:14px;color:#203c5d">Fichiers déjà exportés</h3>' +
       (S.files.length ? '<table class="t"><thead><tr><th scope="col" style="width:34%">Fichier</th><th scope="col" style="width:14%">Date d\'export</th><th scope="col" style="width:14%">Contacts</th><th scope="col" style="width:38%">Actions</th></tr></thead><tbody>' +
-        S.files.map(fi => '<tr><td><strong>' + esc(fileName(fi)) + '</strong>' + (S.openFiles[fi.id] ? '<div style="margin-top:6px;font-size:12px;color:#3d4a5a;line-height:1.5">' + fileRows(fi).map(d => esc([d.numero, d.nom, d.prenom, d.voie, d.complement, d.code_postal, d.ville].filter(Boolean).join(' ; '))).join('<br>') + '</div>' : '') + '</td><td>' + esc(fr(fi.date_export)) + '</td><td>' + (fi.export_contacts || []).length + '</td>' +
+        S.files.map(fi => '<tr><td><strong>' + esc(fileName(fi)) + '</strong>' + (S.openFiles[fi.id] ? '<div style="margin-top:6px;font-size:12px;color:#3d4a5a;line-height:1.5">' + fileRows(fi).map(d => esc([d.numero, d.nom, d.prenom, d.voie, d.complement, d.code_postal, d.ville].filter(Boolean).join(' ; '))).join('<br>') + '</div>' : '') + '</td><td>' + esc(fr(fi.date_export)) + '</td><td>' + (fi.export_contacts || []).length + '<span style="font-size:12px;color:#a1430b">' + esc(dontRec(fileRows(fi))) + '</span></td>' +
           '<td><div style="display:flex;flex-wrap:wrap;gap:8px"><button class="pill" style="min-height:34px;font-size:13px" data-ftog="' + fi.id + '">' + (S.openFiles[fi.id] ? 'masquer les contacts' : 'voir les contacts') + '</button><button class="pill" style="min-height:34px;font-size:13px" data-fdl="' + fi.id + '">re-télécharger</button></div></td></tr>').join('') + '</tbody></table>' : '<p style="margin:0;font-size:13px;color:#3d4a5a">Aucun export pour l\'instant.</p>') + '</div>' +
     '<div style="display:flex;flex-direction:column;gap:10px"><div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><h2 class="h" style="margin:0;font-size:16px;color:#203c5d">Liste des prospects</h2>' +
       '<div class="pills">' + [['tous', 'Tous'], ['aexp', 'À exporter'], ['exp', 'Déjà exportés'], ['enc', 'Demande en cours']].map(o => '<button class="pill' + (pv === o[0] ? ' on' : '') + '" data-pv="' + o[0] + '">' + o[1] + '</button>').join('') + '</div></div>' +
@@ -838,7 +848,7 @@ function renderStats() {
   const actions = countBy(L, d => d.actions.map(a => actLabel(a.action_id)));
   $('#tab-stats').innerHTML = '<div class="wrap" style="display:flex;flex-direction:column;gap:18px">' +
     '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between">' +
-      '<p style="margin:0;font-size:13px;color:#3d4a5a;max-width:720px">Année = année de la date de réception. Délai de clôture = date de réponse moins date de réception, pour les demandes terminées. Délai légal = 1 mois, ou 3 mois pour une demande complexe.</p>' +
+      '<p style="margin:0;font-size:13px;color:#3d4a5a;max-width:720px">Année = année de la date de réception. Délai de clôture = date de réponse moins date de réception, pour les demandes terminées. Délai légal = 1 mois, ou 3 mois pour une demande complexe.' + (L.some(d => d.demo) ? ' <strong style="color:#a1430b">Ces chiffres incluent ' + L.filter(d => d.demo).length + ' demande(s) de recette.</strong>' : '') + '</p>' +
       '<label class="lab" style="width:220px">Période<select class="inp" id="statYear"><option value="">Toutes les années</option>' + years.map(y => '<option' + (y === statYear ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></label></div>' +
     '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">' + tiles.map(t => '<div class="tile"><div class="v">' + esc(t[0]) + '</div><div class="l">' + esc(t[1]) + '</div></div>').join('') + '</div>' +
     '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;align-items:start">' +
@@ -925,13 +935,18 @@ async function renderComptes() {
    ===================================================================== */
 function purgeHtml() {
   const years = Array.from(new Set(S.dem.filter(d => d.statut === 'Terminée').map(d => d.date_reception.slice(0, 4)))).sort();
-  const nDemo = S.dem.filter(d => d.demo).length;
+  const nDemo = S.dem.filter(d => d.demo).length, rec = !!S.recette;
   return '<section class="card" style="border-top:5px solid #c0261d;max-width:640px"><h2 class="h" style="margin:0;font-size:17px;color:#203c5d">Purge des demandes terminées</h2>' +
     '<p style="margin:0;font-size:13px;color:#3d4a5a">Supprime définitivement toutes les demandes <strong>terminées</strong> reçues pendant l\'année choisie (date de réception), avec leur historique. À utiliser selon la durée de conservation décidée par la SPA.</p>' +
     (years.length ? '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end"><label class="lab" style="width:220px">Année de réception<select class="inp" id="purgeYear">' + years.map(y => '<option>' + y + '</option>').join('') + '</select></label><button class="btn-danger" id="purgeBtn">purger cette année</button></div>' : '<p style="margin:0;font-size:13px">Aucune demande terminée.</p>') + '</section>' +
-    '<section class="card" style="border-top:5px solid #c0261d;max-width:640px"><h2 class="h" style="margin:0;font-size:17px;color:#203c5d">Données de démonstration</h2>' +
-    '<p style="margin:0;font-size:13px;color:#3d4a5a">' + nDemo + ' demande(s) fictive(s) marquée(s) « DÉMO ». À supprimer avant la mise en service réelle.</p>' +
-    (nDemo ? '<div><button class="btn-danger" id="demoBtn">supprimer les ' + nDemo + ' demandes de démonstration</button></div>' : '') + '</section>';
+    '<section class="card" style="border-top:5px solid #ff721e;max-width:640px"><h2 class="h" style="margin:0;font-size:17px;color:#203c5d">Mode recette (tests)</h2>' +
+    '<label class="cb" style="font-size:15px;font-weight:600"><input type="checkbox" id="recToggle"' + (rec ? ' checked' : '') + '> Mode recette ' + (rec ? 'activé' : 'désactivé') + '</label>' +
+    '<p style="margin:0;font-size:13px;color:#3d4a5a;line-height:1.45">' + (rec
+      ? 'Toutes les nouvelles saisies sont des tests : elles sont marquées « RECETTE », numérotées RECETTE_année_n (incluses dans les exports, pour les tester), et ne consomment pas la numérotation réelle.'
+      : 'Les saisies sont réelles : numérotées SPA_DEDD_année_n (le compteur repart à 1 chaque année).') + '</p>' +
+    '<p style="margin:0;font-size:13px;color:#3d4a5a"><strong>' + nDemo + '</strong> demande(s) de recette enregistrée(s).</p>' +
+    (nDemo ? '<div><button class="btn-danger" id="demoBtn">supprimer les ' + nDemo + ' demandes de recette</button></div>' : '') +
+    '<p style="margin:0;font-size:12px;color:#3d4a5a">Passage en production : supprimez les demandes de recette, puis désactivez le mode recette.</p></section>';
 }
 function bindPurge() {
   if ($('#purgeBtn')) $('#purgeBtn').onclick = () => {
@@ -947,8 +962,15 @@ function bindPurge() {
   };
   if ($('#demoBtn')) $('#demoBtn').onclick = () => {
     const n = S.dem.filter(d => d.demo).length;
-    showModal({ title: 'Supprimer les ' + n + ' demandes de démonstration ?', cancel: true, okTxt: 'supprimer', html: 'Seules les demandes marquées « DÉMO » sont supprimées. Les demandes réelles ne sont pas touchées.',
-      onOk: async () => { const r = await sb.from('demandes').delete().eq('demo', true); if (r.error) throw r.error; await loadDemandes(); renderParam(); toast(n + ' demande(s) de démonstration supprimée(s).'); } });
+    showModal({ title: 'Supprimer les ' + n + ' demandes de recette ?', cancel: true, okTxt: 'supprimer', html: 'Seules les demandes marquées « RECETTE » sont supprimées, avec leur historique. Les fichiers d\'export qui ne contenaient que de la recette sont supprimés aussi. Les demandes réelles ne sont pas touchées.',
+      onOk: async () => { const r = await sb.rpc('supprimer_recette'); if (r.error) throw r.error; await loadDemandes(); if (typeof loadFiles === 'function') { try { await loadFiles(); } catch (e) {} } renderParam(); toast(r.data + ' demande(s) de recette supprimée(s).'); } });
+  };
+  if ($('#recToggle')) $('#recToggle').onclick = e => {
+    e.preventDefault(); const nv = !S.recette, nDemo = S.dem.filter(d => d.demo).length;
+    showModal({ title: nv ? 'Activer le mode recette ?' : 'Passer en production (désactiver le mode recette) ?', cancel: true, okTxt: 'confirmer',
+      html: esc(nv ? 'Toutes les nouvelles saisies, par tous les utilisateurs, seront des tests marqués « RECETTE ». Les demandes réelles déjà enregistrées ne changent pas.'
+        : 'Toutes les nouvelles saisies seront des demandes réelles, numérotées SPA_DEDD_année_n.' + (nDemo ? '\n\nAttention : ' + nDemo + ' demande(s) de recette sont encore enregistrées. Pensez à les supprimer (bouton rouge) pour qu\'elles ne se mélangent pas aux vraies.' : '')),
+      onOk: async () => { const r = await sb.from('config').update({ mode_recette: nv }).eq('id', 1); if (r.error) throw r.error; S.recette = nv; renderUserinfo(); renderParam(); toast(nv ? 'Mode recette activé.' : 'Mode recette désactivé : les saisies sont désormais réelles.'); } });
   };
 }
 const PARAM_DEF = [
