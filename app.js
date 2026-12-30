@@ -635,7 +635,7 @@ function renderFiche() {
       '<div class="big"><h3 class="bt">Dossier</h3>' +
         '<div class="blk"><h4 class="st">Personne concernée</h4>' +
           rw('Nom', '<strong>' + esc([d.civilite, d.nom, d.prenom].filter(Boolean).join(' ')) + '</strong>') + rw('E-mail', esc(d.email || '—')) + rw('Adresse postale', esc(d.adresse)) +
-          rw('Base de données', d.en_base === 'OUI' ? 'Retrouvée en base' : 'Prospect (hors base)' + (d.export_date ? ' – exporté le ' + esc(fr(d.export_date)) : '')) +
+          rw('Base de données', d.en_base === 'OUI' ? 'Retrouvée en base' : 'Prospect (hors base)' + (d.export_date ? ' – exporté le ' + esc(fr(d.export_date)) : '') + ' <button class="lnk" id="dToDon" style="color:#203c5d;text-decoration:underline;font-size:13px;padding:0;min-height:0;margin-left:6px">corriger : retrouvé en base</button>') +
           rw('N° donateur', esc(d.id_donateur || '—')) +
           rw('Demande par un tiers', d.procuration ? 'Oui – ' + esc(d.tiers_prenom + ' ' + d.tiers_nom) + ' (' + esc(d.tiers_email || '') + ')' : 'Non') + '</div>' +
         '<div class="blk"><h4 class="st">Demande</h4>' +
@@ -688,6 +688,16 @@ function renderFiche() {
     const r = await sb.from('demandes').update({ complexe: e.target.checked }).eq('id', d.id);
     if (r.error) toast(errMsg(r.error)); else { await addSuivi(d.id, today(), e.target.checked ? 'Demande passée en complexe (délai de 3 mois)' : 'Demande repassée en délai standard (1 mois)'); await refreshAfterChange(); }
   };
+  if ($('#dToDon')) $('#dToDon').onclick = () => showModal({ title: 'Passer ' + d.numero + ' en « retrouvée en base » ?', cancel: true, okTxt: 'enregistrer',
+    html: esc('À utiliser si la personne a finalement été retrouvée en base. La demande ne sera plus un prospect : elle sortira de la liste des prospects et des prochains exports pour la blacklist.' + (d.export_date ? '\nElle figure déjà dans l\'export du ' + fr(d.export_date) + ' : ce fichier reste inchangé.' : '') + '\nLa correction sera inscrite dans l\'historique du suivi.'),
+    input: { label: 'N° donateur *', value: '' },
+    onOk: async ctx => {
+      const num = (ctx.input || '').trim();
+      if (!num) { ctx.err('Saisissez le n° donateur.'); return false; }
+      const r = await sb.from('demandes').update({ en_base: 'OUI', id_donateur: num }).eq('id', d.id); if (r.error) throw r.error;
+      await addSuivi(d.id, today(), 'Correction : personne retrouvée en base (n° donateur ' + num + '), n\'est plus un prospect');
+      await refreshAfterChange();
+    } });
   $$('#drawer [data-hist]').forEach(b => b.onclick = () => { const h = d.hist.find(x => x.id === Number(b.dataset.hist)); showModal({ title: 'Suivi du ' + fr(h.date_evenement), html: esc(h.texte), okTxt: 'fermer' }); });
   $$('#drawer [data-nk]').forEach(b => b.onclick = () => { keepNote(); S.note.kind = b.dataset.nk; renderFiche(); });
   $$('#drawer [data-nact]').forEach(c => c.onchange = () => { if (c.checked) S.note.acts[c.dataset.nact] = true; else delete S.note.acts[c.dataset.nact]; ddRefresh($('#ddNote'), S.note.acts, 'data-nact'); });
