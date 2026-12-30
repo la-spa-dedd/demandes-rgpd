@@ -289,7 +289,8 @@ function renderSaisie() {
     '<div class="lab">Statut *' + pills('statut', STATUTS.map(s => ({ v: s, l: s })), true) + '</div>' +
     '<div id="blkDateRep" style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end"><label class="lab" style="width:240px">Date de réponse à la personne *<input class="inp" type="date" data-f="dateRep"></label>' +
       '<p style="margin:0;font-size:13px;color:#3d4a5a;max-width:440px">Statut Terminée : la demande a bien été traitée et la personne concernée a reçu la réponse sur le traitement de sa demande. Elle est enregistrée pour l\'historique et les exports, mais n\'apparaît pas dans le suivi des demandes en cours.</p></div>' +
-    '<div class="lab">Actions faites en base' + ddHtml('ddSaisie', 'data-stop', P.actions.filter(x => x.actif), S.form.stops) + '</div>' +
+    '<div class="lab" id="blkActions">Actions faites en base' + ddHtml('ddSaisie', 'data-stop', P.actions.filter(x => x.actif), S.form.stops) + '</div>' +
+    '<p id="blkActionsNA" style="margin:0;font-size:13px;color:#3d4a5a">Actions faites en base : sans objet pour un prospect (la personne n\'est pas en base).</p>' +
     '<label class="lab" style="width:260px" id="blkDateAct">Date des actions en base *<input class="inp" type="date" data-f="dateActions"></label>' +
     '<div style="border-top:1px solid #e6e2dc;padding-top:14px;display:flex;flex-direction:column;gap:8px">' +
       '<div class="lab">Commentaire (facultatif – repris dans l\'historique du suivi)</div>' +
@@ -361,7 +362,9 @@ function saisieChecks() {
   ] };
 }
 function refreshSaisie() {
-  const f = S.form, c = saisieChecks();
+  const f = S.form;
+  if (f.enBase === 'NON' && (Object.keys(f.stops).length || f.dateActions)) { f.stops = {}; f.dateActions = ''; const da = $('#tab-saisie [data-f=dateActions]'); if (da) da.value = ''; $$('#tab-saisie [data-stop]').forEach(el => { el.checked = false; }); }
+  const c = saisieChecks();
   $('#dateMax').innerHTML = f.date ? esc(fr(plusM(f.date, f.complexe ? 3 : 1))) + ' <span style="font-weight:500;color:#3d4a5a">(' + (f.complexe ? '3 mois' : '1 mois') + ')</span>' : '—';
   $$('#tab-saisie [data-pills]').forEach(g => { const v = f[g.dataset.pills]; $$('.pill', g).forEach(b => b.classList.toggle('on', b.dataset.v === String(v))); });
   $('#blkInsuf').hidden = !!f.enBase;
@@ -369,7 +372,9 @@ function refreshSaisie() {
   $('#blkProsp').hidden = f.enBase !== 'NON';
   $('#blkTiers').hidden = !f.procuration;
   $('#blkDateRep').hidden = f.statut !== 'Terminée';
-  $('#blkDateAct').hidden = Object.keys(f.stops).length === 0;
+  $('#blkActions').hidden = f.enBase === 'NON';
+  $('#blkActionsNA').hidden = f.enBase !== 'NON';
+  $('#blkDateAct').hidden = f.enBase === 'NON' || Object.keys(f.stops).length === 0;
   ddRefresh($('#ddSaisie'), f.stops, 'data-stop');
   $$('#tab-saisie [data-tc]').forEach(l => l.classList.toggle('on', !!f.types[l.dataset.tc]));
   $('#motifAff').textContent = c.motif.length ? c.motif.join(' + ') : '— aucun type coché —';
@@ -406,7 +411,7 @@ async function saveDemande() {
     code_postal: f.cp.trim(), ville: f.ville.trim(), en_base: f.enBase, id_donateur: f.enBase === 'OUI' ? f.idDon.trim() : '',
     procuration: f.procuration, tiers_nom: f.procuration ? f.tiersNom.trim() : '', tiers_prenom: f.procuration ? f.tiersPrenom.trim() : '', tiers_email: f.procuration ? f.tiersEmail.trim() : '',
     statut: f.statut, date_reponse: f.statut === 'Terminée' ? f.dateRep : '',
-    types: c.motif, actions: Object.keys(f.stops).map(id => ({ action_id: Number(id), date_action: f.dateActions })),
+    types: c.motif, actions: f.enBase === 'NON' ? [] : Object.keys(f.stops).map(id => ({ action_id: Number(id), date_action: f.dateActions })),
     commentaire: f.comment.trim()
   };
   const btn = $('#btnSave'); btn.disabled = true;
