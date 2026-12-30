@@ -867,7 +867,14 @@ async function renderComptes() {
   if (error) { box.innerHTML = '<p class="ko">Erreur : ' + esc(errMsg(error)) + '</p>'; return; }
   const me = S.profil.id;
   box.innerHTML = '<h2 class="h" style="margin:0;font-size:17px;color:#203c5d">Comptes utilisateurs</h2>' +
-    '<p style="margin:0;font-size:13px;color:#3d4a5a;line-height:1.45"><strong>Créer un compte :</strong> Supabase → Authentication → Users → Add user → Create new user (e-mail + mot de passe provisoire, cocher « Auto Confirm User »). Le compte apparaît ici automatiquement, avec le rôle « user » et <strong>désactivé</strong> : cochez « Actif » et choisissez son groupe avant de lui transmettre son mot de passe provisoire. Un utilisateur rattaché à un groupe saisit toujours pour ce groupe ; un administrateur peut en choisir un autre. À sa première connexion, la personne devra choisir son propre mot de passe.</p>' +
+    '<div style="border:1px solid #e6e2dc;border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px"><h3 class="h" style="margin:0;font-size:15px;color:#203c5d">Créer un compte</h3>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">' +
+        '<label class="lab" style="flex:2 1 240px">E-mail *<input class="inp" id="ncEmail" type="email" autocomplete="off"></label>' +
+        '<label class="lab" style="flex:1 1 120px">Rôle<select class="inp" id="ncRole"><option value="user">user</option><option value="admin">admin</option></select></label>' +
+        '<label class="lab" style="flex:1 1 160px">Groupe<select class="inp" id="ncGrp"><option value="">— aucun —</option>' + S.params.pec.filter(g => g.actif).map(g => '<option value="' + g.id + '">' + esc(g.libelle) + '</option>').join('') + '</select></label>' +
+        '<label class="lab" style="flex:1 1 200px">Mot de passe provisoire *<input class="inp" id="ncMdp" autocomplete="off" value="' + esc(mdpProvisoire()) + '"></label>' +
+        '<button class="pill" id="ncBtn" style="min-height:44px">créer le compte</button></div>' +
+      '<p style="margin:0;font-size:13px;color:#3d4a5a;line-height:1.45">Le compte est créé actif. Transmettez le mot de passe provisoire par un canal sûr (pas dans le même message que l\'identifiant) : à sa première connexion, la personne devra choisir son propre mot de passe. Un utilisateur rattaché à un groupe saisit toujours pour ce groupe ; un administrateur peut en choisir un autre.</p></div>' +
     '<div style="overflow-x:auto"><table class="t" style="min-width:900px"><thead><tr><th scope="col" style="width:26%">E-mail</th><th scope="col" style="width:14%">Rôle</th><th scope="col" style="width:16%">Groupe</th><th scope="col" style="width:12%">Actif</th><th scope="col" style="width:18%">Mot de passe</th><th scope="col" style="width:14%">Action</th></tr></thead><tbody>' +
     data.map(u => '<tr><td>' + esc(u.email) + (u.id === me ? ' <span class="chip c1">vous</span>' : '') + '</td>' +
       '<td><select class="inp" style="height:34px" data-urole="' + u.id + '"' + (u.id === me ? ' disabled' : '') + '><option value="user"' + (u.role === 'user' ? ' selected' : '') + '>user</option><option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>admin</option></select></td>' +
@@ -876,6 +883,17 @@ async function renderComptes() {
       '<td>' + (u.doit_changer_mdp ? '<span class="chip c2">provisoire</span>' : '<span class="chip c3">personnel</span>') + '</td>' +
       '<td><button class="pill" style="min-height:34px;font-size:13px" data-ureset="' + esc(u.email) + '">réinitialiser le mot de passe</button></td></tr>').join('') +
     '</tbody></table></div>';
+  $('#ncBtn').onclick = async () => {
+    const email = $('#ncEmail').value.trim().toLowerCase(), mdp = $('#ncMdp').value, role = $('#ncRole').value, grp = $('#ncGrp').value;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { toast('Saisissez une adresse e-mail valide.'); return; }
+    if (mdp.length < 12) { toast('Le mot de passe provisoire doit contenir au moins 12 caractères.'); return; }
+    $('#ncBtn').disabled = true;
+    const r = await sb.rpc('creer_compte', { p_email: email, p_mdp: mdp, p_role: role, p_groupe: grp ? Number(grp) : null });
+    $('#ncBtn').disabled = false;
+    if (r.error) { toast(errMsg(r.error)); return; }
+    showModal({ title: 'Compte créé : ' + email, okTxt: 'fermer', html: 'Mot de passe provisoire à transmettre par un canal sûr :<br><strong style="font-size:16px;user-select:all">' + esc(mdp) + '</strong><br>Il ne sera plus affiché après fermeture de cette fenêtre.' });
+    renderComptes();
+  };
   $$('#comptes [data-ugrp]').forEach(s => s.onchange = async () => { const r = await sb.from('profils').update({ groupe_id: s.value ? Number(s.value) : null }).eq('id', s.dataset.ugrp); toast(r.error ? errMsg(r.error) : 'Groupe mis à jour.' + (s.dataset.ugrp === S.profil.id ? ' Reconnectez-vous pour qu\'il s\'applique à votre saisie.' : '')); renderComptes(); });
   $$('#comptes [data-urole]').forEach(s => s.onchange = async () => { const r = await sb.from('profils').update({ role: s.value }).eq('id', s.dataset.urole); toast(r.error ? errMsg(r.error) : 'Rôle mis à jour.'); renderComptes(); });
   $$('#comptes [data-uactif]').forEach(c => c.onchange = async () => { const r = await sb.from('profils').update({ actif: c.checked }).eq('id', c.dataset.uactif); toast(r.error ? errMsg(r.error) : (c.checked ? 'Compte activé.' : 'Compte désactivé : il ne peut plus accéder aux données.')); renderComptes(); });
