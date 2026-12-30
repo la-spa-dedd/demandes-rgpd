@@ -108,6 +108,22 @@ function showModal(o) {
 }
 
 /* ---------------- Connexion ---------------- */
+/* Session limitée à 9 h après la connexion (une journée de travail) */
+const SESSION_MAX_MS = 9 * 3600 * 1000;
+function setLoginStamp(uid) { try { localStorage.setItem('dedd_login_at_' + uid, String(Date.now())); } catch (e) {} }
+function loginStamp(user) {
+  let local = 0; try { local = Number(localStorage.getItem('dedd_login_at_' + user.id)) || 0; } catch (e) {}
+  const srv = Date.parse(user.last_sign_in_at || '') || 0;
+  const v = [local, srv].filter(Boolean); return v.length ? Math.min.apply(null, v) : Date.now();
+}
+async function expireSession() {
+  S.profil = null; S.loginAt = null;
+  await sb.auth.signOut();
+  showLogin('Votre session a expiré (9 h après la connexion). Reconnectez-vous.');
+}
+function checkSession() { if (S.profil && S.loginAt && Date.now() - S.loginAt > SESSION_MAX_MS) expireSession(); }
+setInterval(checkSession, 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkSession(); });
 async function init() {
   if (!window.CONFIG.SUPABASE_KEY || window.CONFIG.SUPABASE_KEY.indexOf('COLLER') === 0) {
     $('#login').hidden = false;
@@ -129,6 +145,7 @@ $('#loginForm').addEventListener('submit', async ev => {
   const { error } = await sb.auth.signInWithPassword({ email: $('#loginEmail').value.trim(), password: $('#loginPwd').value });
   btn.disabled = false;
   if (error) { showLogin('Identifiants incorrects.'); return; }
+  { const s = await sb.auth.getUser(); if (s.data && s.data.user) setLoginStamp(s.data.user.id); }
   $('#loginPwd').value = '';
   await afterLogin();
 });
@@ -161,6 +178,8 @@ $('#firstForm').addEventListener('submit', async ev => {
 async function afterLogin() {
   const { data: u } = await sb.auth.getUser();
   if (!u || !u.user) { showLogin(); return; }
+  S.loginAt = loginStamp(u.user);
+  if (Date.now() - S.loginAt > SESSION_MAX_MS) { await expireSession(); return; }
   const { data: prof, error: pErr } = await sb.from('profils').select('*').eq('id', u.user.id).maybeSingle();
   if (pErr) { await sb.auth.signOut(); showLogin('Erreur technique à la lecture du profil : ' + errMsg(pErr)); return; }
   if (!prof || !prof.actif) { await sb.auth.signOut(); showLogin('Ce compte n\'est pas autorisé à utiliser l\'application.'); return; }
@@ -190,6 +209,7 @@ async function loadParams() {
 function renderUserinfo() {
   if (!S.profil) return;
   $('#userinfo').innerHTML = 'Connecté : ' + esc(S.profil.email) + (isAdmin() ? ' (administrateur)' : '') +
+    (S.loginAt ? ' <span style="font-size:12px;color:#3d4a5a">· session jusqu\'à ' + new Date(S.loginAt + SESSION_MAX_MS).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '</span>' : '') +
     (S.recette ? ' <span class="chip" style="background:#fff1e8;color:#a1430b;border:1px solid #ff721e;font-weight:700" title="Les demandes saisies sont des tests, numérotées RECETTE_…, et seront supprimées avant la mise en service.">MODE RECETTE : saisies de test</span>' : '');
 }
 async function loadDemandes() {
